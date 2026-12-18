@@ -2,8 +2,18 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>체험 디데이캘린더</title>
+
+<!-- 홈 화면에 추가했을 때 앱처럼 보이게 -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f2d5c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Day">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <style>
   * { box-sizing: border-box; }
 
@@ -33,6 +43,23 @@
     max-width: 640px;
     margin: 0 auto;
     padding: 16px;
+    /* 홈 화면 앱에서 위쪽 상태 표시줄·화면 홈과 겹치지 않게 */
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+    padding-left: calc(16px + env(safe-area-inset-left, 0px));
+    padding-right: calc(16px + env(safe-area-inset-right, 0px));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* 아이폰 홈 화면 앱: 상태 표시줄 뒤를 남색으로 칠해요
+     (브라우저에서 열 때는 높이가 0이라 보이지 않아요) */
+  .status-bar-bg {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: env(safe-area-inset-top, 0px);
+    background: #1f2d5c;
+    z-index: 10;
   }
 
   section { margin-bottom: 16px; }
@@ -345,6 +372,7 @@
 </style>
 </head>
 <body>
+<div class="status-bar-bg" aria-hidden="true"></div>
 <div class="wrap">
 
   <!-- 1. 머리 부분 -->
