@@ -263,16 +263,16 @@
     flex-wrap: wrap;
     gap: 8px;
   }
+  /* 상태 이름표: 누를 때마다 다음 상태로 바뀜 */
   .status-tag {
-    display: inline-flex;
-    align-items: center;
-    min-height: 48px;
-    padding: 0 16px;
+    min-width: 88px;
     border-radius: 999px;
-    background: #eceff2;
-    color: #3d444d;
     font-weight: 700;
   }
+  .status-tag.interest { background: #eceff2; border-color: #c9ced4; color: #3d444d; }
+  .status-tag.applied  { background: #ddeaff; border-color: #8fb5f5; color: #0b4bb3; }
+  .status-tag.won      { background: #dcf3e2; border-color: #8ccf9e; color: #17672e; }
+  .status-tag.lost     { background: #eceff2; border-color: #c9ced4; color: #6b727b; text-decoration: line-through; }
   .link-btn {
     display: inline-flex;
     align-items: center;
@@ -432,6 +432,7 @@
   var STORAGE_KEY = "dday-calendar-v1";
   var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
   var STATUS_LABEL = { interest: "관심", applied: "접수함", won: "당첨", lost: "미당첨" };
+  var STATUS_NEXT = { interest: "applied", applied: "won", won: "lost", lost: "interest" };
   var TARGET_LABEL = { kid: "아이", me: "나" };
 
   var programs = [];
@@ -591,7 +592,14 @@
       li.appendChild(makeEl("p", "card-meta", p.org + " · " + (TARGET_LABEL[p.target] || "")));
 
       var actions = makeEl("div", "card-actions");
-      actions.appendChild(makeEl("span", "status-tag", STATUS_LABEL[p.status] || "관심"));
+      var status = STATUS_LABEL[p.status] ? p.status : "interest";
+      var tag = makeEl("button", "status-tag " + status, STATUS_LABEL[status]);
+      tag.type = "button";
+      tag.setAttribute("data-id", p.id);
+      tag.setAttribute("aria-label",
+        "상태 " + STATUS_LABEL[status] + ", 누르면 " + STATUS_LABEL[STATUS_NEXT[status]] + "(으)로 바뀌어요");
+      tag.addEventListener("click", function () { cycleStatus(p.id); });
+      actions.appendChild(tag);
 
       if (p.link) {
         var a = makeEl("a", "link-btn", "신청하러 가기");
@@ -620,6 +628,23 @@
 
       ul.appendChild(li);
     });
+  }
+
+  // ---------- 상태 바꾸기: 관심 → 접수함 → 당첨 → 미당첨 → 관심 ----------
+  function cycleStatus(id) {
+    var next = programs.map(function (p) {
+      if (p.id !== id) return p;
+      var copy = Object.assign({}, p);
+      copy.status = STATUS_NEXT[p.status] || "applied";
+      return copy;
+    });
+    if (!savePrograms(next)) return; // 저장 못 하면 화면도 그대로 둬요
+
+    programs = next;
+    renderList();
+    // 다시 그린 뒤에도 같은 이름표에 초점을 둬서 이어서 누르기 쉽게
+    var again = document.querySelector('.status-tag[data-id="' + id + '"]');
+    if (again) again.focus();
   }
 
   // ---------- 오늘 날짜 표시 ----------
