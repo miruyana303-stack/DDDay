@@ -107,7 +107,7 @@
     background: transparent;
   }
   .tabs button + button { border-left: 1px solid var(--line); }
-  .tabs button[aria-selected="true"] {
+  .tabs button[aria-pressed="true"] {
     background: var(--text);
     color: #fff;
     font-weight: 700;
@@ -293,6 +293,19 @@
     word-break: break-all;
   }
   .card-memo[hidden] { display: none; }
+
+  /* 기관별 묶음 */
+  .org-group + .org-group { margin-top: 24px; }
+  .org-heading {
+    margin: 0 0 8px;
+    padding: 0 4px;
+    font-size: 20px;
+    font-weight: 800;
+  }
+  .org-count {
+    color: var(--muted);
+    font-weight: 600;
+  }
   .empty[hidden] { display: none; }
 
   /* 5. 프로그램 목록 */
@@ -353,12 +366,12 @@
 
   <!-- 3. 보기 선택 -->
   <section class="view-bar">
-    <div class="tabs" role="tablist" aria-label="대상 선택">
-      <button type="button" role="tab" aria-selected="true">전체</button>
-      <button type="button" role="tab" aria-selected="false">아이</button>
-      <button type="button" role="tab" aria-selected="false">나</button>
+    <div class="tabs" role="group" aria-label="대상 선택" id="targetTabs">
+      <button type="button" data-target="all" aria-pressed="true">전체</button>
+      <button type="button" data-target="kid" aria-pressed="false">아이</button>
+      <button type="button" data-target="me" aria-pressed="false">나</button>
     </div>
-    <button type="button" class="org-toggle" aria-pressed="false">기관별 보기</button>
+    <button type="button" class="org-toggle" id="orgToggle" aria-pressed="false">기관별 보기</button>
   </section>
 
   <!-- 4. 프로그램 추가 -->
@@ -415,7 +428,8 @@
       <strong>첫 프로그램을 추가해 보세요</strong>
       위의 "+ 프로그램 추가" 버튼을 눌러 주세요.
     </div>
-    <ul class="cards" id="cards"></ul>
+    <p class="empty" id="filterEmpty" hidden></p>
+    <div id="cards"></div>
   </section>
 
   <!-- 6. 지난 프로그램 -->
@@ -572,12 +586,10 @@
       .map(function (x) { return x.p; });
   }
 
-  function renderList() {
-    var ul = document.getElementById("cards");
-    ul.innerHTML = "";
-    document.getElementById("emptyMsg").hidden = programs.length > 0;
+  // 보기 선택 상태 (창을 새로 열면 "전체", 기관별 보기 꺼짐으로 시작)
+  var view = { target: "all", byOrg: false };
 
-    sortedPrograms(programs).forEach(function (p) {
+  function makeCard(p) {
       var li = makeEl("li", "card");
 
       var top = makeEl("div", "card-top");
@@ -588,7 +600,7 @@
         : "마감일 없음";
       top.appendChild(makeEl("p", "card-deadline", deadlineText));
       li.appendChild(top);
-      li.appendChild(makeEl("h2", "card-title", p.title));
+      li.appendChild(makeEl("h3", "card-title", p.title));
       li.appendChild(makeEl("p", "card-meta", p.org + " · " + (TARGET_LABEL[p.target] || "")));
 
       var actions = makeEl("div", "card-actions");
@@ -626,9 +638,70 @@
         li.appendChild(actions);
       }
 
-      ul.appendChild(li);
+      return li;
+  }
+
+  function makeCardList(list) {
+    var ul = makeEl("ul", "cards");
+    list.forEach(function (p) { ul.appendChild(makeCard(p)); });
+    return ul;
+  }
+
+  function renderList() {
+    var box = document.getElementById("cards");
+    box.innerHTML = "";
+    document.getElementById("emptyMsg").hidden = programs.length > 0;
+
+    var shown = sortedPrograms(programs).filter(function (p) {
+      return view.target === "all" || p.target === view.target;
+    });
+
+    var filterEmpty = document.getElementById("filterEmpty");
+    filterEmpty.hidden = !(programs.length > 0 && shown.length === 0);
+    filterEmpty.textContent = (TARGET_LABEL[view.target] || "") + " 프로그램이 아직 없어요.";
+
+    if (!view.byOrg) {
+      box.appendChild(makeCardList(shown));
+      return;
+    }
+
+    // 기관별 보기: 기관 이름으로 묶고, 묶음 안은 마감이 가까운 순서.
+    // 묶음 순서는 그 기관에서 가장 가까운 마감이 빠른 기관부터.
+    var order = [];
+    var groups = {};
+    shown.forEach(function (p) {
+      if (!groups[p.org]) { groups[p.org] = []; order.push(p.org); }
+      groups[p.org].push(p);
+    });
+    order.forEach(function (org) {
+      var section = makeEl("section", "org-group");
+      var h = makeEl("h2", "org-heading", org + " ");
+      h.appendChild(makeEl("span", "org-count", groups[org].length + "건"));
+      section.appendChild(h);
+      section.appendChild(makeCardList(groups[org]));
+      box.appendChild(section);
     });
   }
+
+  // ---------- 보기 선택 (대상 탭, 기관별 보기) ----------
+  (function setupView() {
+    var tabs = document.querySelectorAll("#targetTabs button");
+    tabs.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        view.target = btn.getAttribute("data-target");
+        tabs.forEach(function (b) { b.setAttribute("aria-pressed", String(b === btn)); });
+        renderList();
+      });
+    });
+
+    var orgToggle = document.getElementById("orgToggle");
+    orgToggle.addEventListener("click", function () {
+      view.byOrg = !view.byOrg;
+      orgToggle.setAttribute("aria-pressed", String(view.byOrg));
+      orgToggle.textContent = view.byOrg ? "✓ 기관별 보기" : "기관별 보기";
+      renderList();
+    });
+  })();
 
   // ---------- 상태 바꾸기: 관심 → 접수함 → 당첨 → 미당첨 → 관심 ----------
   function cycleStatus(id) {
