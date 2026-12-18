@@ -228,10 +228,24 @@
     border: 1px solid var(--line);
     border-radius: 12px;
   }
-  .card-deadline {
-    margin: 0 0 4px;
-    font-size: 22px;
+  .card-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin-bottom: 4px;
+  }
+  .dday {
+    font-size: 32px;
     font-weight: 800;
+    line-height: 1.2;
+  }
+  .dday.red { color: #d0021b; }
+  .dday.orange { color: #c25e00; }
+  .card-deadline {
+    margin: 0;
+    color: var(--muted);
+    font-weight: 600;
   }
   .card-title {
     margin: 0;
@@ -496,18 +510,83 @@
     return el;
   }
 
+  // ---------- D-day 계산 ----------
+  // "2026-12-24" → 그날 0시의 날짜 (시간은 빼고 날짜만 비교)
+  function toLocalDate(str) {
+    var parts = str.split("-");
+    return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  }
+
+  // 마감일 − 오늘 (일 수). 마감일이 없으면 null
+  function daysLeft(deadline) {
+    if (!deadline) return null;
+    var diff = toLocalDate(deadline) - toLocalDate(todayString());
+    return Math.round(diff / 86400000); // 서머타임 같은 시간 차이에도 하루 단위로 맞춰요
+  }
+
+  function ddayInfo(deadline) {
+    var n = daysLeft(deadline);
+    if (n === null) return { text: "상시", color: "" };
+    if (n < 0) return { text: "마감", color: "" };
+    if (n === 0) return { text: "D-day", color: "red" };
+    if (n === 1) return { text: "D-1", color: "red" };
+    if (n <= 7) return { text: "D-" + n, color: "orange" };
+    return { text: "D-" + n, color: "" };
+  }
+
+  // ---------- 정렬 ----------
+  // 1) 마감이 남은 것: 가까운 마감부터
+  // 2) 마감이 지난 것: 최근에 지난 것부터
+  // 3) 상시(마감일 없음): 맨 끝
+  // 같은 날이면 마감 시간이 빠른 순서, 시간이 없으면 그날의 맨 뒤
+  function groupRank(p) {
+    var n = daysLeft(p.deadline);
+    if (n === null) return 2;
+    return n < 0 ? 1 : 0;
+  }
+
+  function compareTime(a, b) {
+    if (a.deadlineTime === b.deadlineTime) return 0;
+    if (!a.deadlineTime) return 1;
+    if (!b.deadlineTime) return -1;
+    return a.deadlineTime < b.deadlineTime ? -1 : 1;
+  }
+
+  function comparePrograms(a, b) {
+    var ga = groupRank(a), gb = groupRank(b);
+    if (ga !== gb) return ga - gb;
+    if (ga === 2) return 0; // 상시끼리는 넣은 순서대로
+    if (a.deadline !== b.deadline) {
+      var earlier = a.deadline < b.deadline ? -1 : 1;
+      return ga === 0 ? earlier : -earlier;
+    }
+    return compareTime(a, b);
+  }
+
+  function sortedPrograms(list) {
+    // 같은 순위끼리는 넣은 순서를 지키도록 원래 위치를 함께 비교해요
+    return list
+      .map(function (p, i) { return { p: p, i: i }; })
+      .sort(function (x, y) { return comparePrograms(x.p, y.p) || x.i - y.i; })
+      .map(function (x) { return x.p; });
+  }
+
   function renderList() {
     var ul = document.getElementById("cards");
     ul.innerHTML = "";
     document.getElementById("emptyMsg").hidden = programs.length > 0;
 
-    programs.forEach(function (p) {
+    sortedPrograms(programs).forEach(function (p) {
       var li = makeEl("li", "card");
 
+      var top = makeEl("div", "card-top");
+      var dday = ddayInfo(p.deadline);
+      top.appendChild(makeEl("span", "dday" + (dday.color ? " " + dday.color : ""), dday.text));
       var deadlineText = p.deadline
-        ? "마감 " + formatDate(p.deadline) + (p.deadlineTime ? " " + p.deadlineTime : "")
-        : "마감일 없음 (상시)";
-      li.appendChild(makeEl("p", "card-deadline", deadlineText));
+        ? formatDate(p.deadline) + (p.deadlineTime ? " " + p.deadlineTime : "") + " 마감"
+        : "마감일 없음";
+      top.appendChild(makeEl("p", "card-deadline", deadlineText));
+      li.appendChild(top);
       li.appendChild(makeEl("h2", "card-title", p.title));
       li.appendChild(makeEl("p", "card-meta", p.org + " · " + (TARGET_LABEL[p.target] || "")));
 
