@@ -196,6 +196,91 @@
     font-weight: 700;
   }
 
+  /* 알림 문구 (저장 완료, 오류 안내) */
+  .notice {
+    margin: 0 0 16px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-weight: 600;
+  }
+  .notice[hidden] { display: none; }
+  .notice.ok { background: #e6f4ea; border: 1px solid #9fd3ad; color: #1e5e2f; }
+  .notice.error { background: #fdecea; border: 1px solid #f1a8a0; color: #8a1c12; }
+  .form-error {
+    margin: 0 0 14px;
+    color: #b42318;
+    font-weight: 700;
+  }
+  .form-error[hidden] { display: none; }
+
+  /* 프로그램 카드 */
+  .cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card {
+    padding: 16px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .card-deadline {
+    margin: 0 0 4px;
+    font-size: 22px;
+    font-weight: 800;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.4;
+    word-break: break-all;
+  }
+  .card-meta {
+    margin: 4px 0 12px;
+    color: var(--muted);
+    word-break: break-all;
+  }
+  .card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .status-tag {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 16px;
+    border-radius: 999px;
+    background: #eceff2;
+    color: #3d444d;
+    font-weight: 700;
+  }
+  .link-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 16px;
+    border-radius: 10px;
+    background: var(--blue);
+    color: #fff;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .card-memo {
+    margin: 12px 0 0;
+    padding: 12px;
+    background: var(--bg);
+    border-radius: 10px;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .card-memo[hidden] { display: none; }
+  .empty[hidden] { display: none; }
+
   /* 5. 프로그램 목록 */
   .empty {
     padding: 40px 16px;
@@ -244,6 +329,9 @@
     <button type="button" class="update-btn not-yet" id="updateBtn">오늘 업데이트 전</button>
   </header>
 
+  <!-- 알림 문구 -->
+  <p class="notice" id="notice" role="status" hidden></p>
+
   <!-- 2. 요약 한 줄 -->
   <section>
     <p class="summary">이번 주 마감 0건 · 결과 대기 0건</p>
@@ -263,7 +351,8 @@
   <section>
     <button type="button" class="add-btn" id="addBtn" aria-expanded="false" aria-controls="addForm">+ 프로그램 추가</button>
 
-    <form class="add-form" id="addForm" hidden onsubmit="return false;">
+    <form class="add-form" id="addForm" hidden novalidate>
+      <p class="form-error" id="formError" role="alert" hidden></p>
       <div class="field">
         <label for="org">기관 이름</label>
         <input type="text" id="org" placeholder="예: 충남도서관">
@@ -301,17 +390,18 @@
       </div>
       <div class="form-buttons">
         <button type="button" id="cancelBtn">취소</button>
-        <button type="button" class="save-btn">저장</button>
+        <button type="submit" class="save-btn">저장</button>
       </div>
     </form>
   </section>
 
   <!-- 5. 프로그램 목록 -->
-  <section id="list">
-    <div class="empty">
+  <section>
+    <div class="empty" id="emptyMsg">
       <strong>첫 프로그램을 추가해 보세요</strong>
       위의 "+ 프로그램 추가" 버튼을 눌러 주세요.
     </div>
+    <ul class="cards" id="cards"></ul>
   </section>
 
   <!-- 6. 지난 프로그램 -->
@@ -325,29 +415,198 @@
 </div>
 
 <script>
-  // 오늘 날짜 표시 (예: 12월 18일 (금)) — 기기의 현지 시간 기준
-  (function showToday() {
-    var days = ["일", "월", "화", "수", "목", "금", "토"];
-    var now = new Date();
-    document.getElementById("today").textContent =
-      (now.getMonth() + 1) + "월 " + now.getDate() + "일 (" + days[now.getDay()] + ")";
-  })();
+  var STORAGE_KEY = "dday-calendar-v1";
+  var DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+  var STATUS_LABEL = { interest: "관심", applied: "접수함", won: "당첨", lost: "미당첨" };
+  var TARGET_LABEL = { kid: "아이", me: "나" };
 
-  // "+ 프로그램 추가" 누르면 입력칸 열고 닫기 (저장 기능은 다음 단계에서)
+  var programs = [];
+  var loadFailed = false; // 저장된 내용을 읽지 못하면, 덮어써서 지우지 않도록 저장을 막아요
+
+  // ---------- 날짜 도우미 (기기의 현지 시간 기준) ----------
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+
+  function todayString() {
+    var d = new Date();
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+
+  // "2026-12-24" → "12월 24일 (목)"
+  function formatDate(str) {
+    var parts = str.split("-");
+    var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    return (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + DAYS[d.getDay()] + ")";
+  }
+
+  // ---------- 알림 문구 ----------
+  var noticeTimer = null;
+  function showNotice(text, type) {
+    var el = document.getElementById("notice");
+    el.textContent = text;
+    el.className = "notice " + type;
+    el.hidden = false;
+    clearTimeout(noticeTimer);
+    if (type === "ok") {
+      noticeTimer = setTimeout(function () { el.hidden = true; }, 3000);
+    }
+  }
+
+  // ---------- 휴대폰 브라우저 안에 저장 / 불러오기 ----------
+  function loadPrograms() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw === null) return [];
+      var data = JSON.parse(raw);
+      if (!Array.isArray(data)) throw new Error("형식 오류");
+      return data;
+    } catch (e) {
+      loadFailed = true;
+      showNotice("저장된 내용을 불러오지 못했어요. 브라우저 설정을 확인해 주세요.", "error");
+      return [];
+    }
+  }
+
+  function savePrograms(list) {
+    if (loadFailed) {
+      showNotice("저장된 내용을 읽지 못한 상태라서, 기존 내용을 지키기 위해 저장하지 않았어요.", "error");
+      return false;
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      return true;
+    } catch (e) {
+      showNotice("저장하지 못했어요. 브라우저 저장 공간이나 설정(사생활 보호 모드 등)을 확인해 주세요.", "error");
+      return false;
+    }
+  }
+
+  // 링크는 http:// 또는 https:// 주소만 받아요. 앞부분이 없으면 https://를 붙여요.
+  function cleanLink(text) {
+    var t = text.trim();
+    if (!t) return "";
+    if (!/^https?:\/\//i.test(t)) t = "https://" + t;
+    return t;
+  }
+
+  // ---------- 목록 그리기 ----------
+  function makeEl(tag, className, text) {
+    var el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function renderList() {
+    var ul = document.getElementById("cards");
+    ul.innerHTML = "";
+    document.getElementById("emptyMsg").hidden = programs.length > 0;
+
+    programs.forEach(function (p) {
+      var li = makeEl("li", "card");
+
+      var deadlineText = p.deadline
+        ? "마감 " + formatDate(p.deadline) + (p.deadlineTime ? " " + p.deadlineTime : "")
+        : "마감일 없음 (상시)";
+      li.appendChild(makeEl("p", "card-deadline", deadlineText));
+      li.appendChild(makeEl("h2", "card-title", p.title));
+      li.appendChild(makeEl("p", "card-meta", p.org + " · " + (TARGET_LABEL[p.target] || "")));
+
+      var actions = makeEl("div", "card-actions");
+      actions.appendChild(makeEl("span", "status-tag", STATUS_LABEL[p.status] || "관심"));
+
+      if (p.link) {
+        var a = makeEl("a", "link-btn", "신청하러 가기");
+        a.href = p.link;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        actions.appendChild(a);
+      }
+
+      if (p.memo) {
+        var memoBtn = makeEl("button", "", "📝 메모");
+        memoBtn.type = "button";
+        memoBtn.setAttribute("aria-expanded", "false");
+        var memoBox = makeEl("p", "card-memo", p.memo);
+        memoBox.hidden = true;
+        memoBtn.addEventListener("click", function () {
+          memoBox.hidden = !memoBox.hidden;
+          memoBtn.setAttribute("aria-expanded", String(!memoBox.hidden));
+        });
+        actions.appendChild(memoBtn);
+        li.appendChild(actions);
+        li.appendChild(memoBox);
+      } else {
+        li.appendChild(actions);
+      }
+
+      ul.appendChild(li);
+    });
+  }
+
+  // ---------- 오늘 날짜 표시 ----------
+  document.getElementById("today").textContent = formatDate(todayString());
+
+  // ---------- 프로그램 추가 입력칸 ----------
   (function setupAddForm() {
     var addBtn = document.getElementById("addBtn");
     var form = document.getElementById("addForm");
     var cancelBtn = document.getElementById("cancelBtn");
+    var formError = document.getElementById("formError");
 
     function setOpen(open) {
       form.hidden = !open;
       addBtn.setAttribute("aria-expanded", String(open));
+      formError.hidden = true;
       if (open) document.getElementById("org").focus();
     }
 
+    function showFormError(text, fieldId) {
+      formError.textContent = text;
+      formError.hidden = false;
+      if (fieldId) document.getElementById(fieldId).focus();
+    }
+
     addBtn.addEventListener("click", function () { setOpen(form.hidden); });
-    cancelBtn.addEventListener("click", function () { setOpen(false); });
+    cancelBtn.addEventListener("click", function () {
+      form.reset();
+      setOpen(false);
+    });
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+
+      var org = document.getElementById("org").value.trim();
+      var title = document.getElementById("title").value.trim();
+      if (!org) { showFormError("기관 이름을 적어 주세요.", "org"); return; }
+      if (!title) { showFormError("프로그램 이름을 적어 주세요.", "title"); return; }
+
+      var program = {
+        id: String(Date.now()),
+        org: org,
+        title: title,
+        target: form.querySelector('input[name="target"]:checked').value,
+        deadline: document.getElementById("deadline").value,
+        deadlineTime: document.getElementById("deadlineTime").value,
+        link: cleanLink(document.getElementById("link").value),
+        status: "interest",
+        memo: document.getElementById("memo").value.trim(),
+        createdAt: todayString()
+      };
+
+      var next = programs.concat([program]);
+      if (!savePrograms(next)) return;
+
+      programs = next;
+      renderList();
+      form.reset();
+      setOpen(false);
+      showNotice("저장했어요.", "ok");
+    });
   })();
+
+  // ---------- 처음 열 때 ----------
+  programs = loadPrograms();
+  renderList();
 </script>
 </body>
 </html>
