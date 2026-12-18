@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>체험 디데이캘린더</title>
+<style>
+  * { box-sizing: border-box; }
+
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #5f6670;
+    --line: #dde1e6;
+    --blue: #1f6feb;
+    --yellow-bg: #fff3bf;
+    --yellow-line: #e0b400;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    font-size: 18px;
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+
+  .wrap {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 16px;
+  }
+
+  section { margin-bottom: 16px; }
+
+  button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    min-height: 48px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    padding: 0 16px;
+    cursor: pointer;
+  }
+
+  /* 1. 머리 부분 */
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .header h1 {
+    margin: 0;
+    font-size: 24px;
+    line-height: 1.3;
+  }
+  .today {
+    margin: 2px 0 0;
+    color: var(--muted);
+  }
+  .update-btn {
+    font-weight: 700;
+  }
+  .update-btn.not-yet {
+    background: var(--yellow-bg);
+    border-color: var(--yellow-line);
+  }
+
+  /* 2. 요약 한 줄 */
+  .summary {
+    margin: 0;
+    padding: 12px 16px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    font-weight: 600;
+  }
+
+  /* 3. 보기 선택 */
+  .view-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tabs {
+    display: flex;
+    flex: 1 1 240px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--card);
+  }
+  .tabs button {
+    flex: 1;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .tabs button + button { border-left: 1px solid var(--line); }
+  .tabs button[aria-selected="true"] {
+    background: var(--text);
+    color: #fff;
+    font-weight: 700;
+  }
+  .org-toggle {
+    flex: 0 0 auto;
+  }
+  .org-toggle[aria-pressed="true"] {
+    background: var(--text);
+    color: #fff;
+  }
+
+  /* 4. 프로그램 추가 */
+  .add-btn {
+    width: 100%;
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+    font-weight: 700;
+  }
+  .add-form {
+    margin-top: 12px;
+    padding: 16px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .add-form[hidden] { display: none; }
+  .field { margin-bottom: 14px; }
+  .field > label,
+  .field > .label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+  .field .hint {
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .field input[type="text"],
+  .field input[type="url"],
+  .field input[type="date"],
+  .field input[type="time"],
+  .field textarea {
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+  }
+  .field textarea {
+    min-height: 96px;
+    resize: vertical;
+  }
+  .row {
+    display: flex;
+    gap: 12px;
+  }
+  .row > .field { flex: 1; min-width: 0; }
+  .choice {
+    display: flex;
+    gap: 8px;
+  }
+  .choice label {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .choice input { width: 20px; height: 20px; margin: 0; }
+  .form-buttons {
+    display: flex;
+    gap: 8px;
+  }
+  .form-buttons button { flex: 1; }
+  .save-btn {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+    font-weight: 700;
+  }
+
+  /* 5. 프로그램 목록 */
+  .empty {
+    padding: 40px 16px;
+    text-align: center;
+    background: var(--card);
+    border: 1px dashed var(--line);
+    border-radius: 12px;
+    color: var(--muted);
+  }
+  .empty strong {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--text);
+    font-size: 20px;
+  }
+
+  /* 6. 지난 프로그램 */
+  .past {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .past summary {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .past-body {
+    padding: 0 16px 16px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 1. 머리 부분 -->
+  <header class="header">
+    <div>
+      <h1>체험 디데이캘린더</h1>
+      <p class="today" id="today"></p>
+    </div>
+    <button type="button" class="update-btn not-yet" id="updateBtn">오늘 업데이트 전</button>
+  </header>
+
+  <!-- 2. 요약 한 줄 -->
+  <section>
+    <p class="summary">이번 주 마감 0건 · 결과 대기 0건</p>
+  </section>
+
+  <!-- 3. 보기 선택 -->
+  <section class="view-bar">
+    <div class="tabs" role="tablist" aria-label="대상 선택">
+      <button type="button" role="tab" aria-selected="true">전체</button>
+      <button type="button" role="tab" aria-selected="false">아이</button>
+      <button type="button" role="tab" aria-selected="false">나</button>
+    </div>
+    <button type="button" class="org-toggle" aria-pressed="false">기관별 보기</button>
+  </section>
+
+  <!-- 4. 프로그램 추가 -->
+  <section>
+    <button type="button" class="add-btn" id="addBtn" aria-expanded="false" aria-controls="addForm">+ 프로그램 추가</button>
+
+    <form class="add-form" id="addForm" hidden onsubmit="return false;">
+      <div class="field">
+        <label for="org">기관 이름</label>
+        <input type="text" id="org" placeholder="예: 충남도서관">
+      </div>
+      <div class="field">
+        <label for="title">프로그램 이름</label>
+        <input type="text" id="title" placeholder="예: 겨울방학 과학교실">
+      </div>
+      <div class="field">
+        <span class="label">대상</span>
+        <div class="choice">
+          <label><input type="radio" name="target" value="kid" checked> 아이</label>
+          <label><input type="radio" name="target" value="me"> 나</label>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="deadline">접수 마감일 <span class="hint">(모르면 비워 두기)</span></label>
+          <input type="date" id="deadline">
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="deadlineTime">마감 시간 <span class="hint">(선택)</span></label>
+          <input type="time" id="deadlineTime">
+        </div>
+      </div>
+      <div class="field">
+        <label for="link">신청 링크 <span class="hint">(선택)</span></label>
+        <input type="url" id="link" placeholder="신청 페이지 주소 붙여 넣기">
+      </div>
+      <div class="field">
+        <label for="memo">메모 <span class="hint">(선택)</span></label>
+        <textarea id="memo" placeholder="준비물, 신청 방법 등"></textarea>
+      </div>
+      <div class="form-buttons">
+        <button type="button" id="cancelBtn">취소</button>
+        <button type="button" class="save-btn">저장</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- 5. 프로그램 목록 -->
+  <section id="list">
+    <div class="empty">
+      <strong>첫 프로그램을 추가해 보세요</strong>
+      위의 "+ 프로그램 추가" 버튼을 눌러 주세요.
+    </div>
+  </section>
+
+  <!-- 6. 지난 프로그램 -->
+  <section>
+    <details class="past">
+      <summary>지난 프로그램 (0건)</summary>
+      <div class="past-body">지난 프로그램이 없어요.</div>
+    </details>
+  </section>
+
+</div>
+
+<script>
+  // 오늘 날짜 표시 (예: 12월 18일 (금)) — 기기의 현지 시간 기준
+  (function showToday() {
+    var days = ["일", "월", "화", "수", "목", "금", "토"];
+    var now = new Date();
+    document.getElementById("today").textContent =
+      (now.getMonth() + 1) + "월 " + now.getDate() + "일 (" + days[now.getDay()] + ")";
+  })();
+
+  // "+ 프로그램 추가" 누르면 입력칸 열고 닫기 (저장 기능은 다음 단계에서)
+  (function setupAddForm() {
+    var addBtn = document.getElementById("addBtn");
+    var form = document.getElementById("addForm");
+    var cancelBtn = document.getElementById("cancelBtn");
+
+    function setOpen(open) {
+      form.hidden = !open;
+      addBtn.setAttribute("aria-expanded", String(open));
+      if (open) document.getElementById("org").focus();
+    }
+
+    addBtn.addEventListener("click", function () { setOpen(form.hidden); });
+    cancelBtn.addEventListener("click", function () { setOpen(false); });
+  })();
+</script>
+</body>
+</html>
